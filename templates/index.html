@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>无线网络诊断助手</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f0f2f5;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 40px 16px;
+  }
+  .container { width: 100%; max-width: 720px; }
+
+  /* 标题 */
+  .header {
+    text-align: center;
+    margin-bottom: 28px;
+  }
+  .header h1 { font-size: 22px; color: #1a1a2e; font-weight: 600; }
+  .header p  { font-size: 13px; color: #888; margin-top: 6px; }
+
+  /* 表单卡片 */
+  .card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 28px;
+    box-shadow: 0 2px 12px rgba(0,0,0,.07);
+    margin-bottom: 20px;
+  }
+  .form-row { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .form-group { display: flex; flex-direction: column; flex: 1; min-width: 180px; }
+  label { font-size: 12px; color: #555; margin-bottom: 5px; font-weight: 500; }
+  select, input, textarea {
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color .2s;
+    background: #fafafa;
+  }
+  select:focus, input:focus, textarea:focus {
+    border-color: #4f6ef7;
+    background: #fff;
+  }
+  textarea { resize: vertical; min-height: 72px; }
+  .btn {
+    width: 100%;
+    padding: 11px;
+    background: #4f6ef7;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .2s, opacity .2s;
+    margin-top: 6px;
+  }
+  .btn:hover  { background: #3a58e0; }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+
+  /* 进度区 */
+  .progress-card { display: none; }
+  .progress-card.visible { display: block; }
+  .steps { list-style: none; }
+  .step {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #f3f3f3;
+    animation: fadeIn .3s ease;
+  }
+  .step:last-child { border-bottom: none; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+
+  .step-icon {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; flex-shrink: 0; margin-top: 1px;
+  }
+  .icon-running { background:#e8f0fe; color:#4f6ef7; }
+  .icon-ok      { background:#e6f4ea; color:#2e7d32; }
+  .icon-warn    { background:#fff8e1; color:#f57f17; }
+  .icon-error   { background:#fce8e6; color:#c62828; }
+  .icon-done    { background:#e8f5e9; color:#1b5e20; }
+
+  .step-body { flex: 1; }
+  .step-title { font-size: 14px; font-weight: 500; color: #222; }
+  .step-detail { font-size: 13px; color: #555; margin-top: 3px; line-height: 1.6; white-space: pre-wrap; }
+  .step-raw-toggle {
+    font-size: 11px; color: #4f6ef7; cursor: pointer;
+    margin-top: 4px; display: inline-block;
+  }
+  .step-raw {
+    display: none;
+    background: #1e1e2e;
+    color: #cdd6f4;
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 11px;
+    font-family: "Fira Code", monospace;
+    margin-top: 6px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 260px;
+    overflow-y: auto;
+  }
+
+  /* AI 结论 */
+  .result-card { display: none; }
+  .result-card.visible { display: block; }
+  .result-title {
+    font-size: 15px; font-weight: 600; color: #1a1a2e;
+    margin-bottom: 14px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .result-body {
+    font-size: 14px; color: #333; line-height: 1.8;
+    white-space: pre-wrap;
+  }
+  /* markdown-like: ### 标题 */
+  .result-body h3 {
+    font-size: 14px; color: #1a1a2e; font-weight: 600;
+    margin: 14px 0 6px;
+  }
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid #c5cef9;
+    border-top-color: #4f6ef7;
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <h1>🛜 无线网络诊断助手</h1>
+    <p>输入您的账号或 IP，AI 将自动查询 AC 控制器并分析问题原因</p>
+  </div>
+
+  <!-- 表单 -->
+  <div class="card">
+    <div class="form-row">
+      <div class="form-group" style="max-width:160px;">
+        <label>查询方式</label>
+        <select id="queryType">
+          <option value="username">LDAP 账号</option>
+          <option value="ip">IP 地址</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label id="queryLabel">LDAP 账号</label>
+        <input id="queryValue" type="text" placeholder="如 zhangsan@company.com">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group" style="max-width:200px;">
+        <label>AI 厂商</label>
+        <select id="aiProvider">
+          <option value="bedrock">AWS Bedrock (Claude)</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="qwen" selected>通义千问 (Qwen)</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group" style="margin-bottom:16px;">
+      <label>问题描述</label>
+      <textarea id="description" placeholder="请描述您遇到的网络问题，例如：打开网页很慢、视频会议卡顿、无法连接等"></textarea>
+    </div>
+    <button class="btn" id="submitBtn" onclick="startDiagnose()">开始诊断</button>
+  </div>
+
+  <!-- 诊断步骤 -->
+  <div class="card progress-card" id="progressCard">
+    <div style="font-size:14px;font-weight:600;color:#1a1a2e;margin-bottom:14px;">🔍 诊断进度</div>
+    <ul class="steps" id="stepsList"></ul>
+  </div>
+
+  <!-- AI 结论 -->
+  <div class="card result-card" id="resultCard">
+    <div class="result-title">
+      <span>✅ AI 诊断报告</span>
+    </div>
+    <div class="result-body" id="resultBody"></div>
+  </div>
+
+</div>
+
+<script>
+// 查询方式切换
+document.getElementById("queryType").addEventListener("change", function() {
+  document.getElementById("queryLabel").textContent =
+    this.value === "username" ? "LDAP 账号" : "IP 地址";
+  document.getElementById("queryValue").placeholder =
+    this.value === "username" ? "如 zhangsan@company.com" : "如 10.109.16.25";
+});
+
+function startDiagnose() {
+  const queryType  = document.getElementById("queryType").value;
+  const queryValue = document.getElementById("queryValue").value.trim();
+  const description = document.getElementById("description").value.trim();
+  const aiProvider = document.getElementById("aiProvider").value;
+
+  if (!queryValue) {
+    alert("请填写账号或 IP 地址");
+    return;
+  }
+
+  // 重置 UI
+  document.getElementById("stepsList").innerHTML  = "";
+  document.getElementById("resultBody").innerHTML = "";
+  document.getElementById("progressCard").classList.add("visible");
+  document.getElementById("resultCard").classList.remove("visible");
+  document.getElementById("submitBtn").disabled = true;
+  document.getElementById("submitBtn").textContent = "诊断中...";
+
+  // 发送 POST，收 SSE
+  fetch("/diagnose/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query_type: queryType, query_value: queryValue, description, ai_provider: aiProvider }),
+  }).then(response => {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    function read() {
+      reader.read().then(({ done, value }) => {
+        if (done) {
+          onDone();
+          return;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop(); // 保留未完整的块
+        parts.forEach(part => {
+          if (part.startsWith("data: ")) {
+            try {
+              const evt = JSON.parse(part.slice(6));
+              handleEvent(evt);
+            } catch(e) {}
+          }
+        });
+        read();
+      });
+    }
+    read();
+  }).catch(err => {
+    appendStep("连接失败", "error", err.toString(), "");
+    onDone();
+  });
+}
+
+function handleEvent(evt) {
+  if (evt.status === "done") {
+    // 移除"AI 分析中"的 running 条目
+    const list = document.getElementById("stepsList");
+    list.querySelectorAll(`[data-status="running"]`).forEach(el => el.remove());
+    appendStep(evt.title, evt.status, "", "");
+    renderResult(evt.detail);
+  } else {
+    appendStep(evt.title, evt.status, evt.detail, evt.raw || "");
+  }
+}
+
+function appendStep(title, status, detail, raw) {
+  const icons = {
+    running: '<span class="spinner"></span>',
+    ok:      "✓",
+    warn:    "⚠",
+    error:   "✕",
+    done:    "✓",
+  };
+  const iconClass = {
+    running: "icon-running",
+    ok:      "icon-ok",
+    warn:    "icon-warn",
+    error:   "icon-error",
+    done:    "icon-done",
+  };
+
+  const list = document.getElementById("stepsList");
+
+  // 非 running 状态时，找同标题的 running 占位条直接替换
+  if (status !== "running") {
+    const runningItems = list.querySelectorAll(`[data-status="running"]`);
+    let matched = null;
+    runningItems.forEach(el => { if (el.dataset.title === title) matched = el; });
+    if (matched) {
+      const id = "raw_" + Date.now() + Math.random().toString(36).slice(2);
+      matched.dataset.status = status;
+      matched.querySelector(".step-icon").className = `step-icon ${iconClass[status] || "icon-ok"}`;
+      matched.querySelector(".step-icon").innerHTML  = icons[status] || "•";
+      const bodyEl = matched.querySelector(".step-body");
+      const oldDetail = bodyEl.querySelector(".step-detail");
+      const oldToggle = bodyEl.querySelector(".step-raw-toggle");
+      const oldRaw    = bodyEl.querySelector(".step-raw");
+      if (oldDetail) oldDetail.remove();
+      if (oldToggle) oldToggle.remove();
+      if (oldRaw)    oldRaw.remove();
+      if (detail) {
+        const d = document.createElement("div");
+        d.className = "step-detail";
+        d.textContent = detail;
+        bodyEl.appendChild(d);
+      }
+      if (raw) {
+        bodyEl.insertAdjacentHTML("beforeend",
+          `<span class="step-raw-toggle" onclick="toggleRaw('${id}')">▶ 查看原始数据</span>` +
+          `<pre class="step-raw" id="${id}">${escHtml(raw)}</pre>`);
+      }
+      return;
+    }
+  }
+
+  const id  = "raw_" + Date.now() + Math.random().toString(36).slice(2);
+  const li  = document.createElement("li");
+  li.className = "step";
+  li.dataset.title  = title;
+  li.dataset.status = status;
+  li.innerHTML = `
+    <div class="step-icon ${iconClass[status] || 'icon-ok'}">${icons[status] || "•"}</div>
+    <div class="step-body">
+      <div class="step-title">${escHtml(title)}</div>
+      ${detail ? `<div class="step-detail">${escHtml(detail)}</div>` : ""}
+      ${raw ? `<span class="step-raw-toggle" onclick="toggleRaw('${id}')">▶ 查看原始数据</span>
+               <pre class="step-raw" id="${id}">${escHtml(raw)}</pre>` : ""}
+    </div>`;
+  list.appendChild(li);
+  li.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function toggleRaw(id) {
+  const el = document.getElementById(id);
+  const toggle = el.previousElementSibling;
+  if (el.style.display === "block") {
+    el.style.display = "none";
+    toggle.textContent = "▶ 查看原始数据";
+  } else {
+    el.style.display = "block";
+    toggle.textContent = "▼ 收起原始数据";
+  }
+}
+
+function renderResult(text) {
+  document.getElementById("resultCard").classList.add("visible");
+  // 简单渲染 ### 标题
+  const html = escHtml(text)
+    .replace(/### (.+)/g, "<h3>$1</h3>")
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  document.getElementById("resultBody").innerHTML = html;
+  document.getElementById("resultCard").scrollIntoView({ behavior: "smooth" });
+}
+
+function onDone() {
+  document.getElementById("submitBtn").disabled = false;
+  document.getElementById("submitBtn").textContent = "重新诊断";
+}
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+</script>
+</body>
+</html>
