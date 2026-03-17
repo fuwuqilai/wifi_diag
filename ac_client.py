@@ -25,17 +25,26 @@ class ACClient:
     # ─────────────────────────────────────────────────────────
     def connect(self) -> None:
         logger.info("SSH 连接 %s:%s (user=%s)", config.AC_HOST, config.AC_PORT, config.AC_USERNAME)
+        logger.debug("密码长度: %d 字符", len(config.AC_PASSWORD))
+
         self._client = paramiko.SSHClient()
         self._client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        self._client.connect(
-            hostname=config.AC_HOST,
-            port=config.AC_PORT,
-            username=config.AC_USERNAME,
-            password=config.AC_PASSWORD,
-            timeout=config.SSH_TIMEOUT,
-            look_for_keys=False,
-            allow_agent=False,
-        )
+
+        try:
+            self._client.connect(
+                hostname=config.AC_HOST,
+                port=config.AC_PORT,
+                username=config.AC_USERNAME,
+                password=config.AC_PASSWORD,
+                timeout=config.SSH_TIMEOUT,
+                look_for_keys=False,
+                allow_agent=False,
+            )
+        except paramiko.AuthenticationException as e:
+            logger.error("认证失败，请检查账号密码是否正确")
+            logger.debug("账号: '%s', 密码前3字符: '%s...'", config.AC_USERNAME, config.AC_PASSWORD[:3] if config.AC_PASSWORD else "")
+            raise
+
         logger.info("SSH 连接成功")
         self._shell = self._client.invoke_shell(width=200, height=50)
         time.sleep(1)

@@ -141,6 +141,32 @@
     animation: spin .7s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 快捷场景按钮 */
+  .quick-tags {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .quick-tag {
+    font-size: 12px;
+    padding: 6px 14px;
+    border-radius: 16px;
+    border: none;
+    background: #e8f0fe;
+    color: #4f6ef7;
+    cursor: pointer;
+    transition: all .2s;
+    font-weight: 500;
+  }
+  .quick-tag:hover {
+    background: #d6e4fc;
+  }
+  .quick-tag.active {
+    background: #4f6ef7;
+    color: #fff;
+  }
 </style>
 </head>
 <body>
@@ -148,7 +174,7 @@
 
   <div class="header">
     <h1>🛜 无线网络诊断助手</h1>
-    <p>输入您的账号或 IP，AI 将自动查询 AC 控制器并分析问题原因</p>
+    <p>输入您的账号或 IP，AI 将自动查询 AC 控制器并分析问题原因 | <a href="/knowledge/" style="color:#4f6ef7;text-decoration:none;">编辑知识库</a></p>
   </div>
 
   <!-- 表单 -->
@@ -178,7 +204,13 @@
     </div>
     <div class="form-group" style="margin-bottom:16px;">
       <label>问题描述</label>
-      <textarea id="description" placeholder="请描述您遇到的网络问题，例如：打开网页很慢、视频会议卡顿、无法连接等"></textarea>
+      <div class="quick-tags">
+        <button type="button" class="quick-tag" data-text="用户反映视频会议或视频播放卡顿，画面模糊或频繁缓冲">视频/会议卡顿</button>
+        <button type="button" class="quick-tag" data-text="用户反映语音通话断断续续，有明显延迟或杂音">语音通话卡顿</button>
+        <button type="button" class="quick-tag" data-text="用户反映无法访问内网系统（如OA、石墨、小猿之家等），但可以正常上外网">访问不了内网</button>
+        <button type="button" class="quick-tag" data-text="用户反映 WiFi 频繁断开重连，需要反复认证">WiFi 频繁掉线</button>
+      </div>
+      <textarea id="description" placeholder="请描述您遇到的网络问题，或点击上方快捷按钮快速填充"></textarea>
     </div>
     <button class="btn" id="submitBtn" onclick="startDiagnose()">开始诊断</button>
   </div>
@@ -206,6 +238,27 @@ document.getElementById("queryType").addEventListener("change", function() {
     this.value === "username" ? "LDAP 账号" : "IP 地址";
   document.getElementById("queryValue").placeholder =
     this.value === "username" ? "如 zhangsan@kanyun.com" : "如 10.109.16.25";
+});
+
+// 快捷场景按钮
+document.querySelectorAll(".quick-tag").forEach(function(btn) {
+  btn.addEventListener("click", function() {
+    const text = this.getAttribute("data-text");
+    const textarea = document.getElementById("description");
+
+    // 切换选中状态
+    const wasActive = this.classList.contains("active");
+    document.querySelectorAll(".quick-tag").forEach(b => b.classList.remove("active"));
+
+    if (wasActive) {
+      // 取消选中，清空 textarea
+      textarea.value = "";
+    } else {
+      // 选中，填充文本
+      this.classList.add("active");
+      textarea.value = text;
+    }
+  });
 });
 
 function startDiagnose() {

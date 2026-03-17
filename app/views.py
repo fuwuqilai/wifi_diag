@@ -3,9 +3,12 @@ app/views.py
 Django 视图：
   - index  : 返回诊断页面
   - diagnose: SSE 流，实时推送诊断步骤
+  - knowledge_view: 显示 knowledge.md 编辑器
+  - knowledge_save: 保存 knowledge.md
 """
 import json
 import logging
+import os
 import re
 
 from django.http import HttpRequest, StreamingHttpResponse, JsonResponse
@@ -16,6 +19,10 @@ from django.views.decorators.http import require_http_methods
 from diagnose import run_diagnosis
 
 logger = logging.getLogger(__name__)
+
+# knowledge.md 文件路径
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+KNOWLEDGE_FILE = os.path.join(BASE_DIR, "knowledge.md")
 
 # 允许的输入格式
 _RE_USERNAME = re.compile(r"^[a-zA-Z0-9._@-]{1,64}$")
@@ -68,3 +75,40 @@ def diagnose(request: HttpRequest):
     response["Cache-Control"]  = "no-cache"
     response["X-Accel-Buffering"] = "no"   # 关闭 nginx 缓冲
     return response
+
+
+def knowledge_view(request: HttpRequest):
+    """显示 knowledge.md 编辑页面"""
+    try:
+        with open(KNOWLEDGE_FILE, encoding="utf-8") as f:
+            content = f.read()
+    except FileNotFoundError:
+        content = ""
+    return render(request, "knowledge.html", {"content": content})
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def knowledge_save(request: HttpRequest):
+    """保存 knowledge.md"""
+    try:
+        body = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"ok": False, "error": "请求格式错误"}, status=400)
+
+    content = body.get("content", "")
+
+    # 校验：非空，长度限制 50000 字符
+    if not content.strip():
+        return JsonResponse({"ok": False, "error": "内容不能为空"}, status=400)
+    if len(content) > 50000:
+        return JsonResponse({"ok": False, "error": "内容过长（最多 50000 字符）"}, status=400)
+
+    try:
+        with open(KNOWLEDGE_FILE, "w", encoding="utf-8") as f:
+            f.write(content)
+        logger.info("knowledge.md 已更新，长度: %d 字符", len(content))
+        return JsonResponse({"ok": True})
+    except Exception as e:
+        logger.exception("保存 knowledge.md 失败")
+        return JsonResponse({"ok": False, "error": str(e)}, status=500)

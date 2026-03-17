@@ -1,5 +1,23 @@
 import os
 
+# ── 自动加载 secrets 文件（如果存在） ──────────────────────────
+_SECRETS_FILE = os.path.join(os.path.dirname(__file__), "secrets")
+if os.path.isfile(_SECRETS_FILE):
+    with open(_SECRETS_FILE, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            # 跳过注释和空行
+            if not line or line.startswith("#"):
+                continue
+            # 解析 KEY=VALUE 格式
+            if "=" in line:
+                key, _, value = line.partition("=")
+                key = key.strip()
+                value = value.strip()
+                # secrets 文件的值强制覆盖环境变量（优先级最高）
+                if key:
+                    os.environ[key] = value
+
 # ── 华为 AC 连接配置 ──────────────────────────────────────────
 AC_HOST     = os.environ.get("AC_HOST", "")        # AC 管理IP
 AC_PORT     = int(os.environ.get("AC_PORT", "22"))
