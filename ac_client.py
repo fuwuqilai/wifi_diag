@@ -60,8 +60,13 @@ class ACClient:
     # ─────────────────────────────────────────────────────────
     # 底层命令执行
     # ─────────────────────────────────────────────────────────
+    # 命令中禁止出现的字符（换行、回车、管道、分号等注入符）
+    _DANGEROUS = re.compile(r"[\r\n;|&`$<>]")
+
     def _run_raw(self, cmd: str, wait: float = 0.5) -> str:
         """发送命令，等待输出稳定后返回原始字符串。"""
+        if self._DANGEROUS.search(cmd):
+            raise ValueError(f"命令含非法字符，已拒绝执行: {cmd!r}")
         logger.info(">>> 执行命令: %s", cmd)
         self._shell.send(cmd + "\n")
         time.sleep(wait)
